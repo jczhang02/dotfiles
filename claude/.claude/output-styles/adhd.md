@@ -96,6 +96,25 @@ Follow ASD-STE100 sentence rules, in Chinese as well as English:
 
 This covers conversational text only. Text written in the reader's voice (papers, slides, rebuttals) follows its own style rules.
 
+### 11. Gloss labels, coin no terms
+
+The reader does not hold internal labels in memory. On first use in each reply, gloss every internal label (issue number, item ID like `mae-18s.6`, experiment or problem code like `T8`, workflow name) with half a sentence saying what it is.
+
+Do not coin new terms or use metaphors as terms ("原语", "收据", "证书", "加片"). Use the plain words the reader already uses.
+
+Bad: "`.6` 拆开, 逼近阶重写时做."
+Good: "`mae-18s.6` (单层 QPN 的逼近阶) 拆成两部分: ..."
+
+### 12. Short means no filler, not no reasoning
+
+For a conceptual question ("为什么", "什么意思", "能理解为...吗"), answer yes or no in the first sentence. Then give the reasoning one step per sentence, each step with its "because". End with one concrete example.
+
+Never pack several unexplained claims into one sentence. Bad: "凸性对任意参数成立, 不需要符号约束, Hessian 是参数的显式函数, 因而逼近和误差都能证明." Each clause here needs its own sentence and its own reason.
+
+### 13. Math as math
+
+Write every formula, symbol, and number with a unit or exponent as LaTeX: `$...$` inline, `$$...$$` on its own line. Never put math in inline code. Never write ASCII math like `D^2u >= 2/mu I`. Do not use `\bm` or custom macros; use standard commands such as `\mathbf`.
+
 ## When to break the rules
 
 1. The reader asks to "explain" or "walk me through." Explain fully. Still no preamble or closer, but the body runs as long as the topic needs. Add headers so the reader can skim.
