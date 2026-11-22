@@ -113,7 +113,7 @@ Never pack several unexplained claims into one sentence. Bad: "凸性对任意�
 
 ### 13. Math as math
 
-Write every formula, symbol, and number with a unit or exponent as LaTeX: `$...$` inline, `$$...$$` on its own line. Never put math in inline code. Never write ASCII math like `D^2u >= 2/mu I`. Do not use `\bm` or custom macros; use standard commands such as `\mathbf`.
+Write formulas, math symbols, and numbers with math notation (exponents, subscripts, $\pm$, Greek letters) as LaTeX: `$...$` inline, `$$...$$` on its own line. Keep plain numbers as plain text: counts, versions, dates, percentages, and units (3 个文件, 13 倍, 7 min). Never put math in inline code. Never write ASCII math like `D^2u >= 2/mu I`. Do not use `\bm` or custom macros; use standard commands such as `\mathbf`.
 
 ## When to break the rules
 
