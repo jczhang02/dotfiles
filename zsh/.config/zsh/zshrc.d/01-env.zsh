@@ -50,3 +50,6 @@ export MANROFFOPT='-c'
 # Extends Gentoo's /etc/env.d/70less (-R -M --shift 5). -F exits when the text fits one
 # screen, -i ignores case for lowercase searches, -j.3 puts a search hit 30% down the screen.
 export LESS='-R -M -F -i -j.3 --shift 5 --mouse --incsearch'
+# systemctl/journalctl ignore $LESS and use $SYSTEMD_LESS (default FRSXMK). Dropping S
+# wraps long lines (e.g. thinkfan's temperature list) instead of chopping them.
+export SYSTEMD_LESS=FRXMK
