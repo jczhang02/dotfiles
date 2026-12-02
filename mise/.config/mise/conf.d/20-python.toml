@@ -2,11 +2,11 @@
 # Existing user-site libraries are outside this CLI migration and remain untouched.
 
 [tools]
-"pipx:yt-dlp" = "2026.10.26"
-"pipx:zotero-mcp-server" = "0.15.2"
-"pipx:pymupdf" = "2.1"
+"pipx:yt-dlp" = "2026.11.23"
+"pipx:zotero-mcp-server" = "0.17.4"
+"pipx:pymupdf" = "2.2"
 "pipx:weasyprint" = "70.0"
 "pipx:pre-commit" = "4.7.0"
-"pipx:commitizen" = "4.19.3"
-"pipx:huggingface_hub" = "2.4.0"
-"pipx:gdown" = "6.5.1"
+"pipx:commitizen" = "4.20.1"
+"pipx:huggingface_hub" = "2.5.0"
+"pipx:gdown" = "6.5.2"
