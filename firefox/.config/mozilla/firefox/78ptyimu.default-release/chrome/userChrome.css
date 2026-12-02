@@ -122,8 +122,10 @@
 }
 
 /* Hide the sidebar title bar ("Tree Style Tab  x").
-   Old-style header and the new revamped-sidebar header. */
+   Old-style header and the revamped-sidebar header. Firefox 161 moved the
+   revamped header out of the extension panel page into #sidebar-box. */
 #sidebar-header,
+#sidebar-box > #sidebar-panel-header,
 #webextpanels-window #sidebar-panel-header {
   display: none !important;
 }

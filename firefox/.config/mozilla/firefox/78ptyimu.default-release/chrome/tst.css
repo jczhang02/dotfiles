@@ -106,6 +106,36 @@
   display: none;
 }
 
+/* Container indicator: a 6px dot at the bottom-right corner of the favicon,
+   replacing Nova's top gradient bar. Attached to tab-favicon so it moves with
+   the icon across collapsed/expanded states, tree indentation and pinned tabs. */
+:root.sidebar tab-item .contextual-identity-marker {
+  display: none !important;
+}
+:root.sidebar tab-item-substance[class*="contextual-identity-"]:not(.contextual-identity-firefox-default) tab-favicon {
+  position: relative;
+  overflow: visible !important;
+}
+:root.sidebar tab-item-substance[class*="contextual-identity-"]:not(.contextual-identity-firefox-default) tab-favicon::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -2px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--contextual-identity-color);
+  box-shadow: 0 0 0 1.8px var(--uc-bg);
+  pointer-events: none;
+  z-index: 1;
+}
+:root.sidebar tab-item-substance[class*="contextual-identity-"]:not(.contextual-identity-firefox-default):hover tab-favicon::after {
+  box-shadow: 0 0 0 1.8px light-dark(#e8e7ec, #2a292f);
+}
+:root.sidebar tab-item-substance[class*="contextual-identity-"]:not(.contextual-identity-firefox-default):is(.active, .bundled-active) tab-favicon::after {
+  box-shadow: 0 0 0 1.8px var(--uc-active);
+}
+
 /* Collapsed strip and the open/close animation.
    TST's page is always the full sidebar width; userChrome.css only clips how much
    of it shows. To tell TST the drawer is open, userChrome.css makes the page 280px
@@ -210,6 +240,47 @@
   :root.sidebar :is(.newtab-action-selector-anchor, .contextual-identities-selector-anchor) {
     opacity: 1;
   }
+}
+
+/* TST's own menus: right-click on empty space, the new tab button's menu and the
+   container picker. TST draws these as HTML inside the sidebar (MenuUI, "Menu"
+   look with system colors and square corners), so userChrome.css can't reach them.
+   Same look as the Firefox menus in userChrome.css: white card, 12px corners,
+   8px pill items inset 6px, hover in the tree's background color. */
+:root.sidebar .menu-ui.menu,
+:root.sidebar .menu-ui.menu ul {
+  --menu-ui-background-color: light-dark(#ffffff, #2a2931) !important;
+  --menu-ui-text-color: var(--uc-text) !important;
+  --menu-ui-background-color-active: light-dark(#f4f3f8, rgb(255 255 255 / .07)) !important;
+  --menu-ui-text-color-active: var(--uc-text) !important;
+  font: menu !important;
+  border: 1px solid light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .08)) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .12) !important;
+  padding: 6px 0 !important;
+}
+:root.sidebar .menu-ui.menu li {
+  margin: 0 6px !important;
+  padding-block: 6px !important;
+  padding-inline: 10px 16px !important;
+  border-radius: 8px;
+}
+:root.sidebar .menu-ui.menu li.has-submenu {
+  padding-inline-end: 24px !important;
+}
+:root.sidebar .menu-ui.menu li.disabled {
+  --menu-ui-background-color-active: transparent !important;
+  --menu-ui-text-color-active: var(--uc-text) !important;
+}
+:root.sidebar .menu-ui.menu li.separator {
+  border: none !important;
+  border-top: 1px solid light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .08)) !important;
+  margin: 4px 12px !important;
+  padding: 0 !important;
+  opacity: 1 !important;
+}
+:root.sidebar .menu-ui.menu .accesskey {
+  text-decoration: none !important;
 }
 
 /* The "new tab" button at the bottom (expanded sidebar). Ctrl+T still works;
