@@ -164,7 +164,7 @@ plugin loader does not follow symlinks.
 | Desktop            | `gtk`, `fontconfig`, `fcitx`, `gnome-shell`                                                            |
 | Shell and terminal | `zsh`, `bash`, `f-sy-h`, `atuin`, `ghostty`, `tmux`, `tmuxp`, `sesh`, `bat`, `glamour`, `eza`, `yazi`, `zathura`, `direnv`, `kd`  |
 | Editors and agents | `nvim`, `claude`, `agents`                                                                             |
-| Development        | `git`, `ssh`, `gnupg`, `mise`, `go`, `conda`, `npm`, `pnpm`, `latexmk`, `latexindent`                  |
+| Development        | `git`, `ssh`, `gnupg`, `mise`, `go`, `conda`, `npm`, `pnpm`, `latexmk`, `latexindent`, `ruff`          |
 | Apps and media     | `mpv`, `firefox`                                                                                       |
 | User system        | `containers`, `xdg`, `btop`, `eix`                                                                     |
 
@@ -196,6 +196,9 @@ Notable package boundaries:
   and the `gsconnect-send-file` helper it calls by path, plus
   `hide-wl-clipboard`, which keeps wl-copy's focus window out of the dock.
 - `nvim` tracks `jczhang02/nvim` on `main` and is the only submodule.
+- `ruff` tracks the user-level `ruff.toml`: the Google Python Style Guide with
+  numpy docstrings and 88/100 columns. Ruff reads it only for code without a
+  Ruff config of its own, so projects with `[tool.ruff]` keep their rules.
 - `f-sy-h` vendors the four Catppuccin syntax-highlighting themes and their
   license.
 - `atuin` tracks `config.toml` and vendors the Catppuccin Latte (mauve) theme

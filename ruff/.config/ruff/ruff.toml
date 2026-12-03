@@ -1,0 +1,71 @@
+# Ruff rules for Python code that has no Ruff config of its own.
+# A project with [tool.ruff] or ruff.toml uses only its own rules.
+#
+# Base: Google Python Style Guide, https://google.github.io/styleguide/pyguide.html
+# (section numbers below), with two deviations:
+#   - numpy docstrings instead of Google docstrings (scientific Python convention);
+#   - format at 88 columns and fail at 100, instead of 80 (3.2).
+
+fix = true
+line-length = 88
+
+[lint]
+select = [
+	"E", # pycodestyle errors: 3.4 indentation, 3.14 statements
+	"W", # pycodestyle warnings: 3.6 whitespace
+	"F", # pyflakes
+	"I", # isort: 3.13 imports formatting
+	"N", # pep8-naming: 3.16 naming
+	"D", # pydocstyle: 3.8 docstrings
+	"ANN", # annotations: 3.19.1 annotate at least the public API
+	"B", # bugbear: 2.4 exceptions, 2.12 mutable defaults
+	"BLE", # blind except: 2.4
+	"C4", # comprehensions: 2.7
+	"G", # logging: 3.10.1 pattern strings, not f-strings
+	"PL", # pylint: 2.1 lint with pylint
+	"S101", # assert: 2.4.4 no assert for preconditions
+	"SIM", # simplify: 2.8 default iterators, 3.11 files with `with`
+	"TID", # tidy imports: 2.2.4 no relative imports
+	"UP", # pyupgrade: 2.20 modern Python
+	"RUF",
+]
+ignore = [
+	# Google's pylintrc disables these.
+	"PLR", # all refactor (R) checks
+	"PLW0603", # global-statement
+	"PLW0120", # useless-else-on-loop
+	"SIM300", # misplaced-comparison-constant
+	"D105", # magic-method docstrings (no-docstring-rgx)
+	# 3.16.5: short names that match a paper's notation are preferred.
+	"E741", # l, I, O
+	"N803", # uppercase argument, e.g. a matrix A
+	"N806", # uppercase local variable
+	# 3.19.1: only the public API must be annotated; use Any when no better type exists.
+	"ANN202", # private function return type
+	"ANN401", # Any
+]
+
+[lint.per-file-ignores]
+# Tests are not public API; pylintrc's no-docstring-rgx skips test*; 2.4.4 allows pytest assert.
+"**/tests/**" = ["D", "ANN", "S101"]
+"**/test_*.py" = ["D", "ANN", "S101"]
+"**/*_test.py" = ["D", "ANN", "S101"]
+"**/conftest.py" = ["D", "ANN", "S101"]
+
+[lint.pydocstyle]
+convention = "numpy"
+
+[lint.pycodestyle]
+max-line-length = 100
+
+# 3.13: one import per line (typing and collections.abc excepted, 3.19.12), sorted
+# within each group by full module path, ignoring case.
+[lint.isort]
+force-single-line = true
+single-line-exclusions = ["typing", "collections.abc"]
+force-sort-within-sections = true
+case-sensitive = false
+order-by-type = false
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
