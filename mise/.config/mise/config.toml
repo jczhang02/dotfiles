@@ -41,6 +41,7 @@ antigravity-cli = "latest"
 "npm:ccusage" = "latest"
 "npm:cf" = "latest"
 cargo-binstall = "latest"
+ty = "latest"
 
 [settings]
 minimum_release_age = "0s"
