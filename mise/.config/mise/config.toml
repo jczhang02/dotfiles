@@ -7,12 +7,12 @@
 "npm:bash-language-server"        = "latest"
 "npm:vscode-langservers-extracted" = "latest"   # html / jsonls / cssls / eslint
 "npm:yaml-language-server"        = "latest"
-"npm:@delance/runtime"     = "latest"   # delance-langserver (Python)
 
 # ── LSP servers (GitHub release) ─────────────────────────────────────
 # texlab: crates.io stops at 4.3.2; releases are on GitHub only.
 "github:latex-lsp/texlab"            = "latest"
 "github:ltex-plus/ltex-ls-plus"      = { version = "latest", exe = "ltex-ls-plus" }
+ty                                   = "latest"   # ty server (Python)
 
 # ── Formatters ───────────────────────────────────────────────────────
 "cargo:stylua"                    = "latest"
@@ -41,7 +41,6 @@ antigravity-cli = "latest"
 "npm:ccusage" = "latest"
 "npm:cf" = "latest"
 cargo-binstall = "latest"
-ty = "latest"
 
 [settings]
 minimum_release_age = "0s"
