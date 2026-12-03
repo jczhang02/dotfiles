@@ -38,7 +38,7 @@ tmux_conf_new_session_retain_current_path=false
 #   - true
 #   - false (default)
 #   - disabled (do not modify new-window bindings)
-tmux_conf_new_window_retain_current_path=true
+tmux_conf_new_window_retain_current_path=false
 
 # new window tries to reconnect ssh sessions, possible values are:
 #   - true
@@ -619,6 +619,24 @@ bind '=' select-layout -E
 # is too narrow on a wide screen
 set -g main-pane-width  60%
 set -g main-pane-height 65%
+
+# Window templates = tmuxp workspaces in ~/.config/tmuxp, appended to the current
+# session with `tmuxp load -a`. TMUX_PANE tells tmuxp which session that is:
+# run-shell does not set it, and without it tmuxp fails with "No session active".
+# New sessions get the same two columns from sesh ([default_session] in sesh.toml).
+# prefix c → `default` template: shell left, claude right
+bind c run-shell -b "TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null"
+# prefix Space → digits open a template as a new window; letters only re-arrange
+# the current window (replaces next-layout; M-1..M-7 still pick presets).
+# A new template needs a YAML in ~/.config/tmuxp and a line here.
+bind Space display-menu -T "#[align=centre] layout " -x C -y C \
+  "default  shell | claude"        1 { run-shell -b "TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null" } \
+  "edit     nvim | claude | shell" 2 { run-shell -b "TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress edit >/dev/null" } \
+  "" \
+  "columns"   c { select-layout even-horizontal } \
+  "main left" m { select-layout main-vertical } \
+  "rows"      r { select-layout even-vertical } \
+  "tiled"     t { select-layout tiled }
 
 # -- tpm -----------------------------------------------------------------------
 

@@ -26,3 +26,17 @@ path = "~/dev/dotfiles"
 [[session]]
 name = "pi-config"
 path = "~/.config/pi/"
+
+# === Default window layout (sesh >= 2.35) ===
+# Every session sesh creates without panes of its own opens as two columns:
+# its own shell on the left, claude on the right. Pane commands are typed into
+# a shell, so the pane drops back to the shell when claude exits.
+# New windows come from tmuxp templates instead (~/.config/tmuxp, tmux prefix c).
+
+[default_session]
+panes = ["claude"]
+layout = "even-horizontal"
+
+[[pane]]
+name = "claude"
+startup_command = "claude"
