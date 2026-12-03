@@ -1,5 +1,5 @@
 # Window template: nvim as the main pane (main-pane-width in tmux.conf.local),
-# claude and a shell stacked on the right. tmux prefix Space → 2.
+# claude and a shell stacked on the right. tmux prefix Space layout palette.
 session_name: edit
 windows:
   - layout: main-vertical

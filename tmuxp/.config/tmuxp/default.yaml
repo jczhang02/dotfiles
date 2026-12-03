@@ -1,5 +1,5 @@
-# Window template: shell left, claude right. Opened by tmux
-# prefix Space → 1 (`tmuxp load -a` appends it to the current session).
+# Window template: shell left, claude right. Opened from the tmux
+# prefix Space layout palette (`tmuxp load -a` appends it to the session).
 # `blank` is an idle shell; commands are typed into a shell, so a pane drops
 # back to the shell when its program exits. The window-level `focus` makes tmux
 # switch to the new window; without it you stay where you were.

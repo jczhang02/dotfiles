@@ -625,20 +625,13 @@ set -g main-pane-height 65%
 # prefix _ is the same split with a plain shell.
 bind v { split-window -h -c "#{pane_current_path}" ; send-keys claude Enter }
 
-# Window templates = tmuxp workspaces in ~/.config/tmuxp, appended to the current
-# session with `tmuxp load -a`. TMUX_PANE tells tmuxp which session that is:
-# run-shell does not set it, and without it tmuxp fails with "No session active".
-# prefix Space → digits open a template as a new window; letters only re-arrange
-# the current window (replaces next-layout; M-1..M-7 still pick presets).
-# A new template needs a YAML in ~/.config/tmuxp and a line here.
-bind Space display-menu -T "#[align=centre] layout " -x C -y C \
-  "default  shell | claude"        1 { run-shell -b "TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null" } \
-  "edit     nvim | claude | shell" 2 { run-shell -b "TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress edit >/dev/null" } \
-  "" \
-  "columns"   c { select-layout even-horizontal } \
-  "main left" m { select-layout main-vertical } \
-  "rows"      r { select-layout even-vertical } \
-  "tiled"     t { select-layout tiled }
+# prefix Space → layout palette (~/.config/tmux-palette/palettes/layout.json):
+# "New window" items append a tmuxp template from ~/.config/tmuxp
+# (`tmuxp load -a`, with TMUX_PANE=#{pane_id} because run-shell does not set it
+# and tmuxp needs it to find the session); "This window" items run
+# select-layout. Replaces next-layout; M-1..M-7 still pick presets.
+# A new template needs a YAML in ~/.config/tmuxp and an item in layout.json.
+bind Space run-shell "~/.config/tmux/plugins/tmux-palette/bin/tmux-palette.sh layout"
 
 # -- tpm -----------------------------------------------------------------------
 

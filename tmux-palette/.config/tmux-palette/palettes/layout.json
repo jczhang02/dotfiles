@@ -1,0 +1,97 @@
+{
+  "title": "Layout",
+  "grouped": true,
+  "items": [
+    {
+      "icon": "◫",
+      "title": "shell · claude",
+      "description": "shell left, claude right",
+      "category": "New window",
+      "aliases": [
+        "sc",
+        "claude",
+        "default"
+      ],
+      "action": {
+        "tmux": "run-shell -b \"TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null\""
+      }
+    },
+    {
+      "icon": "◧",
+      "title": "nvim · claude · shell",
+      "description": "nvim as the main pane, claude and a shell on the right",
+      "category": "New window",
+      "aliases": [
+        "edit",
+        "ncs"
+      ],
+      "action": {
+        "tmux": "run-shell -b \"TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress edit >/dev/null\""
+      }
+    },
+    {
+      "icon": "◫",
+      "title": "Columns",
+      "description": "panes side by side, equal width",
+      "category": "This window",
+      "aliases": [
+        "col",
+        "even-horizontal",
+        "left-right"
+      ],
+      "action": {
+        "tmux": "select-layout even-horizontal"
+      }
+    },
+    {
+      "icon": "◧",
+      "title": "Main left",
+      "description": "first pane large on the left, the rest stacked",
+      "category": "This window",
+      "aliases": [
+        "main",
+        "main-vertical"
+      ],
+      "action": {
+        "tmux": "select-layout main-vertical"
+      }
+    },
+    {
+      "icon": "⊟",
+      "title": "Rows",
+      "description": "panes stacked, equal height",
+      "category": "This window",
+      "aliases": [
+        "even-vertical",
+        "top-bottom"
+      ],
+      "action": {
+        "tmux": "select-layout even-vertical"
+      }
+    },
+    {
+      "icon": "⊞",
+      "title": "Tiled",
+      "description": "grid",
+      "category": "This window",
+      "aliases": [
+        "grid"
+      ],
+      "action": {
+        "tmux": "select-layout tiled"
+      }
+    },
+    {
+      "icon": "↶",
+      "title": "Undo layout",
+      "description": "back to the previous arrangement",
+      "category": "This window",
+      "aliases": [
+        "undo"
+      ],
+      "action": {
+        "tmux": "select-layout -o"
+      }
+    }
+  ]
+}
