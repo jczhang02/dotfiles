@@ -620,12 +620,14 @@ bind '=' select-layout -E
 set -g main-pane-width  60%
 set -g main-pane-height 65%
 
+# prefix v → split claude off to the right of the current pane (shell | claude).
+# claude is typed into the new shell, so the pane stays when claude exits;
+# prefix _ is the same split with a plain shell.
+bind v { split-window -h -c "#{pane_current_path}" ; send-keys claude Enter }
+
 # Window templates = tmuxp workspaces in ~/.config/tmuxp, appended to the current
 # session with `tmuxp load -a`. TMUX_PANE tells tmuxp which session that is:
 # run-shell does not set it, and without it tmuxp fails with "No session active".
-# New sessions get the same two columns from sesh ([default_session] in sesh.toml).
-# prefix c → `default` template: shell left, claude right
-bind c run-shell -b "TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null"
 # prefix Space → digits open a template as a new window; letters only re-arrange
 # the current window (replaces next-layout; M-1..M-7 still pick presets).
 # A new template needs a YAML in ~/.config/tmuxp and a line here.
