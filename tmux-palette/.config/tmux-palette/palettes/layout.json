@@ -4,29 +4,27 @@
   "items": [
     {
       "icon": "◫",
-      "title": "shell · claude",
-      "description": "shell left, claude right",
-      "category": "New window",
+      "title": "+ shell left",
+      "description": "add a shell left of this pane, equal columns",
+      "category": "This window",
       "aliases": [
-        "sc",
-        "claude",
-        "default"
+        "sh",
+        "shell"
       ],
       "action": {
-        "tmux": "run-shell -b \"TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null\""
+        "tmux": "split-window -hb -c \"#{pane_current_path}\" \\; select-layout even-horizontal"
       }
     },
     {
-      "icon": "◧",
-      "title": "nvim · claude · shell",
-      "description": "nvim as the main pane, claude and a shell on the right",
-      "category": "New window",
+      "icon": "◫",
+      "title": "+ claude right",
+      "description": "add claude right of this pane, equal columns",
+      "category": "This window",
       "aliases": [
-        "edit",
-        "ncs"
+        "cl"
       ],
       "action": {
-        "tmux": "run-shell -b \"TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress edit >/dev/null\""
+        "tmux": "split-window -h -c \"#{pane_current_path}\" \\; send-keys claude Enter \\; select-layout even-horizontal"
       }
     },
     {
@@ -91,6 +89,32 @@
       ],
       "action": {
         "tmux": "select-layout -o"
+      }
+    },
+    {
+      "icon": "◫",
+      "title": "shell · claude",
+      "description": "shell left, claude right",
+      "category": "New window",
+      "aliases": [
+        "sc",
+        "default"
+      ],
+      "action": {
+        "tmux": "run-shell -b \"TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress default >/dev/null\""
+      }
+    },
+    {
+      "icon": "◧",
+      "title": "nvim · claude · shell",
+      "description": "nvim as the main pane, claude and a shell on the right",
+      "category": "New window",
+      "aliases": [
+        "edit",
+        "ncs"
+      ],
+      "action": {
+        "tmux": "run-shell -b \"TMUX_PANE=#{pane_id} tmuxp load -a -y --no-progress edit >/dev/null\""
       }
     }
   ]
