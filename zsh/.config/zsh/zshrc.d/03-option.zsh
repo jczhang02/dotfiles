@@ -171,6 +171,10 @@ zstyle ':fzf-tab:complete:claude:option-(-resume|r)-1' fzf-min-height 20
 # 默认的 prefix 查询会把标题的共同开头 (如 "docs: ") 填进 fzf 输入框; 只用已输入的内容.
 zstyle ':fzf-tab:complete:claude:option-(-resume|r)-1' query-string input
 
+## Antigravity CLI (agy)
+# 保持 _agy 的会话列表 (-r/--resume, conversations clean/compact) 按最近修改排序, 不被 fzf-tab 按字母重排.
+zstyle ':completion:*:agy*:*' sort false
+
 ## history
 command mkdir -p -m 700 -- "$XDG_STATE_HOME/zsh"
 HISTFILE="$XDG_STATE_HOME/zsh/history"

@@ -1,0 +1,391 @@
+#compdef agy antigravity
+
+# Zsh completion for the Google Antigravity CLI (agy).
+# Hand-written for agy 1.5.25, which has no built-in completion command.
+# After an agy upgrade, compare `agy --help` and `agy <subcommand> --help`
+# with the specs below. agy parses flags with Go's flag package: value flags
+# accept `--flag value` and `--flag=value`, and short flags do not bundle.
+#
+# Slow lists are cached through the completion cache (`use-cache` zstyle):
+# `agy models` (network, about 3 s) for 24 h and `agy agents` for 1 h.
+# Delete ~/.cache/zsh/zcompcache/agy-* (or the configured cache-path) to
+# refresh them early.
+
+# Conversation candidates, newest first, labeled "<title>  <age>" like _claude.
+# $1: maximum number of candidates; 0 lists all.
+(( $+functions[_agy_conversations] )) ||
+_agy_conversations() {
+  local -i limit=${1:-0}
+  local -a lines ids labels titles ages
+  local line id title modified reltime expl
+  local -i now t d tw=0 idx
+
+  zmodload -F zsh/datetime b:strftime p:EPOCHSECONDS 2>/dev/null
+  now=$EPOCHSECONDS
+
+  # `--sort age` lists oldest first; (Oa) reverses it to newest first.
+  lines=( ${(f)"$(_call_program conversations agy conversations list --limit 0 --sort age </dev/null 2>/dev/null)"} )
+  for line in "${(Oa)lines[@]}"; do
+    (( limit > 0 && ${#ids} >= limit )) && break
+    # Columns: ID, SIZE ("2.2 MB"), MODIFIED ("2026-10-05 01:56"), STATUS, TITLE.
+    [[ $line =~ '^([0-9a-f-]{36}) +[0-9.]+ [A-Za-z]+ +([0-9-]+ [0-9:]+) +[^ ]+ +(.*)$' ]] || continue
+    id=$match[1] modified=$match[2] title=$match[3]
+    [[ $title == '(untitled)' ]] && title="(untitled) ${id:0:8}"
+    (( ${#title} > 120 )) && title=${title:0:120}
+
+    reltime=''
+    if strftime -r -s t '%Y-%m-%d %H:%M' $modified 2>/dev/null; then
+      d=$(( now - t ))
+      (( d < 0 )) && d=0
+      if   (( d < 3600 ));     then reltime="$(( d / 60 ))m"
+      elif (( d < 86400 ));    then reltime="$(( d / 3600 ))h"
+      elif (( d < 604800 ));   then reltime="$(( d / 86400 ))d"
+      elif (( d < 2592000 ));  then reltime="$(( d / 604800 ))w"
+      elif (( d < 31536000 )); then reltime="$(( d / 2592000 ))mo"
+      else                          reltime="$(( d / 31536000 ))y"
+      fi
+    fi
+
+    ids+=($id) titles+=("$title") ages+=($reltime)
+  done
+  (( ${#ids} )) || return 1
+
+  # Pad titles to the widest one ((m) counts CJK as two columns) so the
+  # ages line up in one column.
+  for title in "${titles[@]}"; do (( ${(m)#title} > tw )) && tw=${(m)#title}; done
+  for idx in {1..${#ids}}; do
+    labels+=("${(mr:tw:)titles[idx]}  ${(l:4:)ages[idx]}")
+  done
+  _wanted conversations expl 'conversation' compadd -V conversations -o nosort -d labels -a ids
+}
+
+# Resume candidates: the newest $AGY_COMPLETION_CONVERSATION_LIMIT (default 20,
+# 0 for all) conversations.
+(( $+functions[_agy_recent_conversations] )) ||
+_agy_recent_conversations() {
+  _agy_conversations ${AGY_COMPLETION_CONVERSATION_LIMIT:-20}
+}
+
+(( $+functions[_agy_cache_policy] )) ||
+_agy_cache_policy() {
+  local -a stale
+  if [[ ${1:t} == agy-models ]]; then
+    stale=( $1(Nmh+24) )
+  else
+    stale=( $1(Nmm+60) )
+  fi
+  (( ${#stale} ))
+}
+
+# Run a slow agy list command through the completion cache.
+# $1: cache name suffix; the rest: agy arguments. Sets reply to the output lines.
+(( $+functions[_agy_cached_lines] )) ||
+_agy_cached_lines() {
+  local name=agy-$1; shift
+  local policy
+  zstyle -s ":completion:${curcontext}:" cache-policy policy ||
+    zstyle ":completion:${curcontext}:" cache-policy _agy_cache_policy
+
+  reply=()
+  if _cache_invalid $name || ! _retrieve_cache $name; then
+    reply=( ${(f)"$(_call_program $name agy "$@" </dev/null 2>/dev/null)"} )
+    (( ${#reply} )) && _store_cache $name reply
+  fi
+  (( ${#reply} ))
+}
+
+(( $+functions[_agy_models] )) ||
+_agy_models() {
+  local -a reply models
+  local line
+  _agy_cached_lines models models || return 1
+  # Lines are "<id>\t<display name>"; skip the "Fetching..." status line.
+  for line in "${reply[@]}"; do
+    [[ $line == *$'\t'* ]] || continue
+    models+=("${${line%%$'\t'*}//:/\\:}:${line#*$'\t'}")
+  done
+  _describe -t models 'model' models
+}
+
+(( $+functions[_agy_agents] )) ||
+_agy_agents() {
+  local -a reply
+  local expl
+  _agy_cached_lines agents agents || return 1
+  _wanted agents expl 'agent' compadd -a reply
+}
+
+(( $+functions[_agy_mcp_servers] )) ||
+_agy_mcp_servers() {
+  local -a lines names
+  local line expl
+  lines=( ${(f)"$(_call_program mcp-servers agy mcp list </dev/null 2>/dev/null)"} )
+  # Skip the "NAME TYPE STATUS COMMAND/URL" header.
+  for line in "${lines[@]:1}"; do
+    names+=(${line%% *})
+  done
+  _wanted mcp-servers expl 'MCP server' compadd -a names
+}
+
+(( $+functions[_agy_output_formats] )) ||
+_agy_output_formats() {
+  local -a formats=(
+    'text:plain text'
+    'json:one JSON object'
+    'stream-json:newline-delimited JSON events'
+  )
+  _describe -t formats 'output format' formats
+}
+
+(( $+functions[_agy_conversations_cmd] )) ||
+_agy_conversations_cmd() {
+  local curcontext=$curcontext state line
+  local -A opt_args
+  local -a cmds=(
+    'list:List saved conversations and disk usage'
+    'clean:Delete old or specific saved conversations'
+    'compact:Shrink idle conversations, keeping the originals as backups'
+  )
+  _arguments -C '1: :->cmd' '*:: :->args' && return
+  case $state in
+    cmd) _describe -t commands 'conversations subcommand' cmds ;;
+    args)
+      curcontext=${curcontext%:*}-$words[1]:
+      case $words[1] in
+        list)
+          _arguments \
+            '(- *)'{-h,--help}'[Show help]' \
+            '--limit=[Maximum conversations to show (0 for all)]:count' \
+            '--sort=[Sort order]:order:(size age)' ;;
+        clean)
+          _arguments \
+            '(- *)'{-h,--help}'[Show help]' \
+            '--dry-run[Preview matched conversations without modifying disk]' \
+            '--keep-recent=[Always keep the N most recently modified conversations]:count' \
+            '--min-size=[Match conversations at least this size (e.g. 50MB, 1GB)]:size' \
+            '--older-than=[Match conversations older than duration (e.g. 30d, 2w, 24h)]:duration' \
+            '(-y --yes)'{-y,--yes}'[Skip confirmation prompt]' \
+            '*:conversation:{_agy_conversations 0}' ;;
+        compact)
+          _arguments \
+            '(- *)'{-h,--help}'[Show help]' \
+            '--delete-backups[Delete pre-compact backups (all, or only the given IDs)]' \
+            '--dry-run[Preview matched conversations without modifying disk]' \
+            '--undo[Restore the given conversations from their pre-compact backups]' \
+            '(-y --yes)'{-y,--yes}'[Skip confirmation prompt]' \
+            '*:conversation:{_agy_conversations 0}' ;;
+      esac ;;
+  esac
+}
+
+(( $+functions[_agy_mcp_cmd] )) ||
+_agy_mcp_cmd() {
+  local curcontext=$curcontext state line
+  local -A opt_args
+  local -a cmds=(
+    'add:Add or update an MCP server configuration'
+    'remove:Remove an MCP server configuration'
+    'list:List all configured MCP servers'
+    'enable:Enable an MCP server'
+    'disable:Disable an MCP server'
+  )
+  _arguments -C '1: :->cmd' '*:: :->args' && return
+  case $state in
+    cmd) _describe -t commands 'mcp subcommand' cmds ;;
+    args)
+      curcontext=${curcontext%:*}-$words[1]:
+      case $words[1] in
+        add)
+          # Flags must come before <name>, so _arguments stops at the first
+          # positional argument.
+          _arguments -A '-*' \
+            '(- *)'{-h,--help}'[Show help]' \
+            '*'{-e+,--env=}'[Environment variable KEY=value]:KEY=value' \
+            '*'{-H+,--header=}'[HTTP header "Key: Value"]:header' \
+            '(-t --type)'{-t+,--type=}'[Server type]:type:(stdio http)' \
+            '1:server name' \
+            '*::command or URL and arguments:_normal' ;;
+        remove|enable|disable)
+          _arguments \
+            '(- *)'{-h,--help}'[Show help]' \
+            '1:MCP server:_agy_mcp_servers' ;;
+        list)
+          _arguments '(- *)'{-h,--help}'[Show help]' ;;
+      esac ;;
+  esac
+}
+
+(( $+functions[_agy_plugin_cmd] )) ||
+_agy_plugin_cmd() {
+  local curcontext=$curcontext state line
+  local -A opt_args
+  local -a cmds=(
+    'list:List installed plugins'
+    'import:Import plugins from gemini or claude'
+    'install:Install a plugin (supports plugin@marketplace)'
+    'uninstall:Uninstall a plugin'
+    'enable:Enable a plugin'
+    'disable:Disable a plugin'
+    'validate:Check a plugin manifest and files'
+    'link:Generate link to a marketplace'
+    'help:Show help'
+  )
+  _arguments -C '1: :->cmd' '*:: :->args' && return
+  case $state in
+    cmd) _describe -t commands 'plugin subcommand' cmds ;;
+    args)
+      curcontext=${curcontext%:*}-$words[1]:
+      case $words[1] in
+        list)
+          _arguments '--json[Print as JSON]' ;;
+        import)
+          _alternative \
+            'sources:source:(gemini claude)' \
+            'files:path:_files' ;;
+        install)
+          _arguments '1:plugin directory or plugin@marketplace:_directories' ;;
+        uninstall|enable|disable)
+          _message 'plugin name' ;;
+        validate)
+          _arguments \
+            '(- *)'{-h,--help}'[Show help]' \
+            '--strict[Also fail on warnings]' \
+            '--json[Print the report as JSON]' \
+            '1:plugin directory, plugin.json, .zip, URL or marketplace.json:_files' ;;
+        link)
+          _arguments '1:marketplace' '2:target:_files' ;;
+      esac ;;
+  esac
+}
+
+(( $+functions[_agy_remote_control_cmd] )) ||
+_agy_remote_control_cmd() {
+  local curcontext=$curcontext state line
+  local -A opt_args
+  local -a cmds=(
+    'start:Register and start the remote-control daemon'
+    'status:Show the daemon status'
+    'stop:Stop the daemon and unregister it'
+  )
+  _arguments -C '1: :->cmd' '*:: :->args' && return
+  case $state in
+    cmd) _describe -t commands 'remote-control subcommand' cmds ;;
+    args)
+      case $words[1] in
+        start)
+          _arguments \
+            '(- *)'{-h,--help}'[Show help]' \
+            '--name=[Instance name shown in Remote Control]:name' \
+            '--session[Register the daemon login-scoped instead of starting at boot]' ;;
+        status|stop)
+          _arguments '(- *)'{-h,--help}'[Show help]' ;;
+      esac ;;
+  esac
+}
+
+(( $+functions[_agy_commands] )) ||
+_agy_commands() {
+  local -a cmds=(
+    'acp:Start the Agent Client Protocol (ACP) stdio server'
+    'agents:List available agents'
+    'agent:List available agents'
+    'changelog:Show changelog and release notes'
+    'conversations:Manage saved conversations (list, clean, compact)'
+    'help:Show help for subcommands'
+    'install:Configure environment paths and shell settings'
+    'mcp:Manage MCP servers (add, remove, list, enable, disable)'
+    'mic-serve:Serve this machine'"'"'s microphone to a CLI on another host'
+    'models:List available models'
+    'plugin:Manage plugins (install, uninstall, list, enable, disable)'
+    'plugins:Manage plugins (alias of plugin)'
+    'remote-control:Connect this machine to web/mobile Remote Control'
+    'update:Update CLI'
+    'usage:Show account quota usage'
+  )
+  _describe -t commands 'agy subcommand' cmds
+}
+
+_agy() {
+  local curcontext=$curcontext state line
+  local -A opt_args
+  local -a resume_excl=(-c --continue -r --conversation --resume)
+  local -a print_excl=(-p --print --prompt -i --prompt-interactive)
+
+  _arguments -C \
+    '(- *)'{-h,--help}'[Show help]' \
+    '*--add-dir=[Add a directory to the workspace]:directory:_directories' \
+    '--agent=[Agent for the current CLI session]:agent:_agy_agents' \
+    "($resume_excl)"{-c,--continue}'[Continue the most recent conversation]' \
+    "($resume_excl)"{-r+,--conversation=,--resume=}'[Resume a previous conversation by ID]:conversation:_agy_recent_conversations' \
+    '--dangerously-skip-permissions[Auto-approve all tool permission requests without prompting]' \
+    '--disable-slash-commands[Disable slash command and skill expansion in print mode]' \
+    '--effort=[Reasoning effort for the current CLI session]:effort:(low medium high xhigh max)' \
+    '--input-format=[Input format for print mode]:format:(text stream-json)' \
+    '--json-schema=[JSON schema string or file to enforce structured output]:schema:_files' \
+    '--log-file=[Override CLI log file path]:log file:_files' \
+    '--mode=[Agent execution mode for this session]:mode:(accept-edits auto plan)' \
+    '--model=[Model for the current CLI session]:model:_agy_models' \
+    '--new-project[Create a new project for this session]' \
+    '--output-format=[Output format for print mode]:format:_agy_output_formats' \
+    "($print_excl)"{-p+,--print=,--prompt=}'[Run a single prompt non-interactively and print the response]:prompt: ' \
+    '--print-timeout=[Time limit for print mode (0 waits until the turn completes)]:duration (e.g. 90s, 5m)' \
+    '--project=[Project ID or project name for the current CLI session]:project' \
+    "($print_excl)"{-i+,--prompt-interactive=}'[Run an initial prompt interactively and continue the session]:prompt: ' \
+    '--remote-agent[Run conversations using remote agents]' \
+    '--remote-control[Create a remote connection for the CLI session on start up]' \
+    '--sandbox[Run in a sandbox with terminal restrictions enabled]' \
+    '--settings=[Settings for this session only (JSON object, inline or file path)]:settings:_files' \
+    '1: :_agy_commands' \
+    '*:: :->args' && return
+
+  [[ $state == args ]] || return 1
+  curcontext=${curcontext%:*:*}:agy-$words[1]:
+
+  case $words[1] in
+    acp)
+      _arguments \
+        '(- *)'{-h,--help}'[Show help]' \
+        '*--add-dir=[Add a directory to the workspace]:directory:_directories' \
+        '--agent=[Agent for the ACP session]:agent:_agy_agents' \
+        '--app-data-dir=[Path where application data is stored]:directory:_directories' \
+        '--dangerously-skip-permissions[Auto-approve all tool permission requests]' \
+        '--disable-telemetry[Disable telemetry]' \
+        '--gemini-dir=[Path where Gemini files are stored]:directory:_directories' \
+        '--ide-mcp-port=[Port for host IDE tools MCP server]:port' \
+        '--include-default-customizations[Include default customizations]' \
+        '--log-file=[Override ACP log file path]:log file:_files' \
+        '--login[Log in with Google interactively, then exit]' \
+        '--process-per-session[Serve each session from an isolated worker process]' \
+        '--sandbox[Run in a sandbox with terminal restrictions enabled]' \
+        '--stdio[Use stdio JSON-RPC transport]' ;;
+    agent|agents|changelog|models)
+      _arguments '(- *)'{-h,--help}'[Show help]' ;;
+    conversations)
+      _agy_conversations_cmd ;;
+    help)
+      _arguments '1: :_agy_commands' ;;
+    install)
+      _arguments \
+        '(- *)'{-h,--help}'[Show help]' \
+        '--dir=[Custom directory target to configure PATH for]:directory:_directories' \
+        '--skip-aliases[Bypass shell profile alias purging]' \
+        '--skip-path[Bypass shell profile PATH appending]' ;;
+    mcp)
+      _agy_mcp_cmd ;;
+    mic-serve)
+      _arguments \
+        '(- *)'{-h,--help}'[Show help]' \
+        '--addr=[Address to listen on (keep it on loopback)]:address' ;;
+    plugin|plugins)
+      _agy_plugin_cmd ;;
+    remote-control)
+      _agy_remote_control_cmd ;;
+    usage)
+      _arguments \
+        '(- *)'{-h,--help}'[Show help]' \
+        '(--output-format)--json[Shorthand for --output-format json]' \
+        '(--json)--output-format=[Output format]:format:_agy_output_formats' ;;
+  esac
+}
+
+_agy "$@"
