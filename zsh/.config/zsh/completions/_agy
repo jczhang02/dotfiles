@@ -8,8 +8,8 @@
 #
 # Slow lists are cached through the completion cache (`use-cache` zstyle):
 # `agy models` (network, about 3 s) for 24 h and `agy agents` for 1 h.
-# Delete ~/.cache/zsh/zcompcache/agy-* (or the configured cache-path) to
-# refresh them early.
+# Delete the agy-* files under the cache-path zstyle (here
+# ~/.cache/zsh/.zcompcache) to refresh them early.
 
 # Conversation candidates, newest first, labeled "<title>  <age>" like _claude.
 # $1: maximum number of candidates; 0 lists all.
@@ -78,10 +78,13 @@ _agy_cache_policy() {
 }
 
 # Run a slow agy list command through the completion cache.
-# $1: cache name suffix; the rest: agy arguments. Sets reply to the output lines.
+# $1: cache name suffix; $2: extended glob that every kept line must match,
+# so a failed fetch (error text, empty output) is never cached; the rest: agy
+# arguments. Sets reply to the kept lines.
 (( $+functions[_agy_cached_lines] )) ||
 _agy_cached_lines() {
-  local name=agy-$1; shift
+  setopt localoptions extendedglob
+  local name=agy-$1 pat=$2; shift 2
   local policy
   zstyle -s ":completion:${curcontext}:" cache-policy policy ||
     zstyle ":completion:${curcontext}:" cache-policy _agy_cache_policy
@@ -89,6 +92,7 @@ _agy_cached_lines() {
   reply=()
   if _cache_invalid $name || ! _retrieve_cache $name; then
     reply=( ${(f)"$(_call_program $name agy "$@" </dev/null 2>/dev/null)"} )
+    reply=( ${(M)reply:#${~pat}} )
     (( ${#reply} )) && _store_cache $name reply
   fi
   (( ${#reply} ))
@@ -98,10 +102,9 @@ _agy_cached_lines() {
 _agy_models() {
   local -a reply models
   local line
-  _agy_cached_lines models models || return 1
-  # Lines are "<id>\t<display name>"; skip the "Fetching..." status line.
+  # Lines are "<id>\t<display name>".
+  _agy_cached_lines models '[^[:space:]]##'$'\t''*' models || return 1
   for line in "${reply[@]}"; do
-    [[ $line == *$'\t'* ]] || continue
     models+=("${${line%%$'\t'*}//:/\\:}:${line#*$'\t'}")
   done
   _describe -t models 'model' models
@@ -111,7 +114,7 @@ _agy_models() {
 _agy_agents() {
   local -a reply
   local expl
-  _agy_cached_lines agents agents || return 1
+  _agy_cached_lines agents '[[:alnum:]_.-]##' agents || return 1
   _wanted agents expl 'agent' compadd -a reply
 }
 
@@ -200,11 +203,11 @@ _agy_mcp_cmd() {
           # positional argument.
           _arguments -A '-*' \
             '(- *)'{-h,--help}'[Show help]' \
-            '*'{-e+,--env=}'[Environment variable KEY=value]:KEY=value' \
-            '*'{-H+,--header=}'[HTTP header "Key: Value"]:header' \
-            '(-t --type)'{-t+,--type=}'[Server type]:type:(stdio http)' \
+            '*'{-e=,--env=}'[Environment variable KEY=value]:KEY=value' \
+            '*'{-H=,--header=}'[HTTP header "Key: Value"]:header' \
+            '(-t --type)'{-t=,--type=}'[Server type]:type:(stdio http)' \
             '1:server name' \
-            '*::command or URL and arguments:_normal' ;;
+            '*:::command or URL and arguments:_normal' ;;
         remove|enable|disable)
           _arguments \
             '(- *)'{-h,--help}'[Show help]' \
@@ -316,7 +319,7 @@ _agy() {
     '*--add-dir=[Add a directory to the workspace]:directory:_directories' \
     '--agent=[Agent for the current CLI session]:agent:_agy_agents' \
     "($resume_excl)"{-c,--continue}'[Continue the most recent conversation]' \
-    "($resume_excl)"{-r+,--conversation=,--resume=}'[Resume a previous conversation by ID]:conversation:_agy_recent_conversations' \
+    "($resume_excl)"{-r=,--conversation=,--resume=}'[Resume a previous conversation by ID]:conversation:_agy_recent_conversations' \
     '--dangerously-skip-permissions[Auto-approve all tool permission requests without prompting]' \
     '--disable-slash-commands[Disable slash command and skill expansion in print mode]' \
     '--effort=[Reasoning effort for the current CLI session]:effort:(low medium high xhigh max)' \
@@ -327,10 +330,10 @@ _agy() {
     '--model=[Model for the current CLI session]:model:_agy_models' \
     '--new-project[Create a new project for this session]' \
     '--output-format=[Output format for print mode]:format:_agy_output_formats' \
-    "($print_excl)"{-p+,--print=,--prompt=}'[Run a single prompt non-interactively and print the response]:prompt: ' \
+    "($print_excl)"{-p=,--print=,--prompt=}'[Run a single prompt non-interactively and print the response]:prompt: ' \
     '--print-timeout=[Time limit for print mode (0 waits until the turn completes)]:duration (e.g. 90s, 5m)' \
     '--project=[Project ID or project name for the current CLI session]:project' \
-    "($print_excl)"{-i+,--prompt-interactive=}'[Run an initial prompt interactively and continue the session]:prompt: ' \
+    "($print_excl)"{-i=,--prompt-interactive=}'[Run an initial prompt interactively and continue the session]:prompt: ' \
     '--remote-agent[Run conversations using remote agents]' \
     '--remote-control[Create a remote connection for the CLI session on start up]' \
     '--sandbox[Run in a sandbox with terminal restrictions enabled]' \
