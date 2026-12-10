@@ -4,3 +4,4 @@
 - Commit messages follow Conventional Commits (`type(scope): subject`). Never skip hooks with `--no-verify`; fix a rejected message.
 - My instructions and prompts can be wrong or suboptimal; when a decision of mine is clearly wrong, say so.
 - Use `gh stack` for chains of dependent PRs.
+- When a rule for agents can be checked by a lint, type, test, or hook, write the check and delete the prose. Turn a repeated agent mistake into a test or lint. Start every new project with `agent-init`.

@@ -1,0 +1,748 @@
+#!/usr/bin/env python3
+"""Ablation eval of agent-facing text: does each set of instructions earn its context?
+
+Usage (inside the repository):
+  agent-ablate --dry-run            build and diff the condition trees, run nothing
+  agent-ablate [--task NAME ...] [-j N] [--keep]
+
+Layout:
+  evals/ablation.json     the design, committed before the run (pre-registration)
+  evals/<task>/task.md    the prompt the agent receives
+  evals/<task>/probe      executable; gets the finished repository as $1 and prints
+                          "SCORE <passed>/<total>" as its last line of output
+  evals/<task>/covers     skill names and doc paths the task exercises, one per line
+
+evals/ablation.json:
+  {
+    "model": "claude-opus-5-5",        required: one model for every run
+    "replicates": 3,
+    "min_margin": 2,
+    "order": ["A", "B", "C"],           largest text set first
+    "conditions": {
+      "A": {"drop": []},
+      "B": {"drop": [".claude/skills"]},
+      "C": {"drop": [".claude/skills", "docs/agents"],
+            "replace": {"CLAUDE.md": "evals/minimal-CLAUDE.md"}}
+    },
+    "timeout_minutes": 30,              optional, per run
+    "max_budget_usd": 5                 optional, per run
+  }
+
+Prune rule (applied mechanically): a replicate's score is the sum of its probe
+scores over the tasks. For each neighbour pair (larger, smaller) in "order", the
+text that separates them stays only if median(larger) - median(smaller) >=
+min_margin; otherwise the scorecard lists it for deletion.
+
+Isolation: every run gets a fresh one-commit repository (no history, no evals/)
+in a temporary directory, an empty CLAUDE_CONFIG_DIR (no user CLAUDE.md, skills,
+plugins, hooks or output style) and a scrubbed environment. Authenticate with
+CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY.
+Results go to evals/results/<timestamp>/: scorecard.md, runs.jsonl, and per run
+the transcript, diff and probe output, filed under a random id.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+from dataclasses import asdict
+from dataclasses import dataclass
+from dataclasses import field
+import hashlib
+import io
+from itertools import pairwise
+import json
+import os
+from pathlib import Path
+import random
+import re
+import secrets
+import shutil
+import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+AUTH_VARS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+ENV_KEEP = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TERM", "TMPDIR"}
+AGENT_TEXT = re.compile(
+    r"(^|/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.cursorrules)$"
+    r"|^\.(claude|agents|cursor)/"
+)
+SCORE = re.compile(r"SCORE\s+(\d+)\s*/\s*(\d+)")
+FIXED_DATE = "2000-01-01T00:00:00+0000"
+CANARY = (
+    "Without using any tools, reply with the first line of the project "
+    "instructions file (CLAUDE.md) in your context, verbatim, and nothing else. "
+    "If there is none, reply NONE."
+)
+
+
+class Fail(Exception):
+    pass
+
+
+def git(
+    *args: str, cwd: Path, env: dict | None = None, data: bytes | None = None
+) -> bytes:
+    out = subprocess.run(
+        ["git", *args], cwd=cwd, input=data, capture_output=True, env=env
+    )
+    if out.returncode:
+        raise Fail(f"git {' '.join(args)}: {out.stderr.decode().strip()}")
+    return out.stdout
+
+
+# --- design --------------------------------------------------------------------
+
+
+@dataclass
+class Design:
+    model: str
+    replicates: int
+    min_margin: float
+    order: list[str]
+    conditions: dict[str, dict]
+    timeout_minutes: float = 30
+    max_budget_usd: float | None = None
+
+
+def load_design(root: Path) -> tuple[Design, str]:
+    path = "evals/ablation.json"
+    if not (root / path).is_file():
+        raise Fail(f"{path} is missing (format: agent-ablate --help)")
+    if subprocess.run(
+        ["git", "ls-files", "--error-unmatch", path], cwd=root, capture_output=True
+    ).returncode:
+        raise Fail(f"{path} is not committed: commit the design before the run")
+    dirty = git("status", "--porcelain", "--", "evals", ":!evals/results", cwd=root)
+    if dirty.strip():
+        raise Fail(
+            "evals/ has uncommitted changes: commit the design, tasks and probes "
+            "first, so the run tests what was registered\n" + dirty.decode()
+        )
+    raw = json.loads((root / path).read_text())
+    try:
+        d = Design(**raw)
+    except TypeError as e:
+        raise Fail(f"{path}: {e}") from None
+    if not d.model:
+        raise Fail(f"{path}: model is required")
+    if d.replicates < 1 or len(d.order) < 2:
+        raise Fail(f"{path}: need replicates >= 1 and at least 2 conditions in order")
+    for c in d.order:
+        if c not in d.conditions:
+            raise Fail(f"{path}: order names unknown condition {c}")
+    sha = git("log", "-1", "--format=%H", "--", path, cwd=root).decode().strip()
+    return d, sha
+
+
+def load_tasks(root: Path, only: list[str] | None) -> list[str]:
+    tasks = sorted(p.parent.name for p in (root / "evals").glob("*/task.md"))
+    if only:
+        missing = set(only) - set(tasks)
+        if missing:
+            raise Fail(f"no such task: {', '.join(sorted(missing))}")
+        tasks = [t for t in tasks if t in only]
+    if not tasks:
+        raise Fail("no tasks: add evals/<task>/task.md and evals/<task>/probe")
+    for t in tasks:
+        probe = root / "evals" / t / "probe"
+        if not (probe.is_file() and os.access(probe, os.X_OK)):
+            raise Fail(f"evals/{t}/probe is missing or not executable")
+    return tasks
+
+
+# --- condition trees -----------------------------------------------------------
+
+
+def remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def build_trees(root: Path, design: Design, work: Path) -> dict[str, Path]:
+    base = work / "base"
+    base.mkdir()
+    tar = git("archive", "--format=tar", "HEAD", cwd=root)
+    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+        t.extractall(base, filter="tar")
+    if (base / "evals").exists():
+        shutil.rmtree(base / "evals")
+    trees = {}
+    for name in design.order:
+        cond = design.conditions[name]
+        tree = work / "trees" / name
+        shutil.copytree(base, tree, symlinks=True)
+        for rel in cond.get("drop", []):
+            p = tree / rel
+            if not (p.exists() or p.is_symlink()):
+                raise Fail(f"condition {name}: drop path {rel} is not in HEAD")
+            remove(p)
+        for rel, src in cond.get("replace", {}).items():
+            content = git("show", f"HEAD:{src}", cwd=root)
+            p = tree / rel
+            if p.exists() or p.is_symlink():
+                remove(p)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(content)
+        trees[name] = tree
+    return trees
+
+
+def manifest(tree: Path) -> dict[str, str]:
+    out = {}
+    for p in sorted(tree.rglob("*")):
+        rel = p.relative_to(tree).as_posix()
+        if p.is_symlink():
+            out[rel] = "link:" + os.readlink(p)
+        elif p.is_file():
+            out[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def declared(design: Design, *names: str) -> list[str]:
+    paths = []
+    for n in names:
+        c = design.conditions[n]
+        paths += c.get("drop", []) + list(c.get("replace", {}))
+    return paths
+
+
+def under(rel: str, prefixes: list[str]) -> bool:
+    return any(
+        rel == p.rstrip("/") or rel.startswith(p.rstrip("/") + "/") for p in prefixes
+    )
+
+
+def verify_trees(design: Design, trees: dict[str, Path]) -> dict[str, dict[str, str]]:
+    """Neighbouring conditions must differ, and only in the paths they declare."""
+    mans = {n: manifest(t) for n, t in trees.items()}
+    for big, small in pairwise(design.order):
+        a, b = mans[big], mans[small]
+        changed = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+        if not changed:
+            raise Fail(f"conditions {big} and {small} are identical")
+        stray = [k for k in changed if not under(k, declared(design, big, small))]
+        if stray:
+            raise Fail(
+                f"conditions {big} and {small} also differ outside the declared "
+                f"text: {', '.join(stray[:10])}"
+            )
+    return mans
+
+
+def separating_text(design: Design, big: str, small: str) -> list[str]:
+    cb, cs = design.conditions[big], design.conditions[small]
+    drops = [p for p in cs.get("drop", []) if p not in cb.get("drop", [])]
+    repl = [
+        f"{t} -> replace with {s}"
+        for t, s in cs.get("replace", {}).items()
+        if cb.get("replace", {}).get(t) != s
+    ]
+    return drops + repl
+
+
+# --- runs ----------------------------------------------------------------------
+
+
+@dataclass
+class Run:
+    id: str
+    task: str
+    condition: str
+    replicate: int
+    score: int = 0
+    total: int = 0
+    probe_ok: bool = False
+    is_error: bool = False
+    timed_out: bool = False
+    cost_usd: float = 0.0
+    turns: int = 0
+    duration_s: float = 0.0
+    opened: list[str] = field(default_factory=list)
+    skills_invoked: list[str] = field(default_factory=list)
+    leaks: list[str] = field(default_factory=list)
+
+
+def clean_env(config: Path, auth: bool = True) -> dict[str, str]:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k in ENV_KEEP or k.startswith(("LC_", "XDG_"))
+    }
+    if auth:
+        env.update({k: os.environ[k] for k in AUTH_VARS if os.environ.get(k)})
+    env["CLAUDE_CONFIG_DIR"] = str(config)
+    return env
+
+
+def make_repo(tree: Path, dest: Path) -> None:
+    shutil.copytree(tree, dest, symlinks=True)
+    env = dict(os.environ, GIT_AUTHOR_DATE=FIXED_DATE, GIT_COMMITTER_DATE=FIXED_DATE)
+    git("init", "-q", cwd=dest)
+    git("add", "-A", cwd=dest)
+    git(
+        "-c",
+        "user.name=agent-ablate",
+        "-c",
+        "user.email=agent-ablate@localhost",
+        "commit",
+        "-q",
+        "-m",
+        "chore: snapshot",
+        cwd=dest,
+        env=env,
+    )
+    git("tag", "snapshot", cwd=dest)
+
+
+def claude(prompt: str, repo: Path, config: Path, design: Design, log: Path) -> bool:
+    """Run one headless session; return False on timeout."""
+    config.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "claude",
+        "-p",
+        prompt,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--setting-sources",
+        "project,local",
+        "--permission-mode",
+        "bypassPermissions",
+        "--model",
+        design.model,
+    ]
+    if design.max_budget_usd:
+        cmd += ["--max-budget-usd", str(design.max_budget_usd)]
+    with log.open("w") as out, log.with_suffix(".stderr").open("w") as err:
+        try:
+            subprocess.run(
+                cmd,
+                cwd=repo,
+                env=clean_env(config),
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=err,
+                timeout=design.timeout_minutes * 60,
+            )
+        except subprocess.TimeoutExpired:
+            return False
+    return True
+
+
+def read_stream(log: Path) -> list[dict]:
+    msgs = []
+    for line in log.read_text(errors="replace").splitlines():
+        try:
+            msgs.append(json.loads(line))
+        except json.JSONDecodeError:
+            pass
+    return msgs
+
+
+def tool_uses(msgs: list[dict]) -> list[tuple[str, dict]]:
+    uses = []
+    for m in msgs:
+        if m.get("type") != "assistant":
+            continue
+        for block in (m.get("message") or {}).get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                uses.append((block.get("name", ""), block.get("input") or {}))
+    return uses
+
+
+def audit(run: Run, msgs: list[dict], repo: Path, ctx: dict) -> None:
+    """Fill opened files, invoked skills and leaks from the transcript."""
+    if any("authentication_failed" in json.dumps(m) for m in msgs[:5]):
+        raise Fail(
+            "claude is not authenticated: export CLAUDE_CODE_OAUTH_TOKEN "
+            "(run `claude setup-token` once) or ANTHROPIC_API_KEY"
+        )
+    inits = [m for m in msgs if m.get("subtype") == "init"]
+    if not inits:
+        run.leaks.append("no init message: cannot verify the loaded context")
+    for init in inits:
+        if init.get("output_style") != "default":
+            run.leaks.append(f"output style {init.get('output_style')} loaded")
+        for p in init.get("plugins") or []:
+            if p.get("path") != "builtin":
+                run.leaks.append(f"plugin {p.get('name')} loaded")
+        loaded = set(init.get("skills") or [])
+        for s in sorted(
+            loaded - ctx["builtin_skills"] - ctx["project_skills"][run.condition]
+        ):
+            run.leaks.append(
+                f"skill {s} loaded: neither built in nor in this condition"
+            )
+    result = next((m for m in reversed(msgs) if m.get("type") == "result"), {})
+    run.is_error = bool(result.get("is_error"))
+    run.cost_usd = float(result.get("total_cost_usd") or 0)
+    run.turns = int(result.get("num_turns") or 0)
+    run.duration_s = round((result.get("duration_ms") or 0) / 1000, 1)
+
+    opened, skills = set(), []
+    for name, inp in tool_uses(msgs):
+        blob = json.dumps(inp)
+        for bad in ctx["forbidden"]:
+            if bad in blob:
+                run.leaks.append(f"{name} touched {bad}")
+        if name == "Skill":
+            skill = str(inp.get("skill") or inp.get("command") or blob)
+            skills.append(skill)
+            for rel in ctx["inventory"]:
+                if rel.endswith(f"skills/{skill}/SKILL.md"):
+                    opened.add(rel)
+        for rel in ctx["inventory"]:
+            if name == "Read" and Path(str(inp.get("file_path", ""))) == repo / rel:
+                opened.add(rel)
+            elif name in ("Bash", "Grep", "Glob") and rel in blob:
+                opened.add(rel)
+    run.opened, run.skills_invoked = sorted(opened), skills
+
+
+def probe(root: Path, run: Run, repo: Path, rdir: Path) -> None:
+    out = subprocess.run(
+        [str(root / "evals" / run.task / "probe"), str(repo)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=30 * 60,
+    )
+    (rdir / "probe.txt").write_text(out.stdout + "\n--- stderr\n" + out.stderr)
+    lines = [l for l in out.stdout.splitlines() if l.strip()]
+    m = SCORE.search(lines[-1]) if lines else None
+    if m:
+        run.score, run.total, run.probe_ok = int(m[1]), int(m[2]), True
+
+
+def execute(
+    run: Run,
+    root: Path,
+    design: Design,
+    trees: dict,
+    work: Path,
+    results: Path,
+    ctx: dict,
+) -> Run:
+    wdir = work / "runs" / run.id
+    rdir = results / "runs" / run.id
+    rdir.mkdir(parents=True)
+    repo = wdir / "repo"
+    make_repo(trees[run.condition], repo)
+    prompt = (root / "evals" / run.task / "task.md").read_text()
+    run.timed_out = not claude(
+        prompt, repo, wdir / "config", design, rdir / "transcript.jsonl"
+    )
+    audit(run, read_stream(rdir / "transcript.jsonl"), repo, ctx)
+    git("add", "-A", "-N", cwd=repo)
+    (rdir / "diff.patch").write_bytes(git("diff", "--binary", "snapshot", cwd=repo))
+    probe(root, run, repo, rdir)
+    return run
+
+
+def builtin_skills(work: Path) -> set[str]:
+    """Skills a clean config loads in an empty repository: the built-in baseline.
+
+    Runs without credentials: the init message arrives before the login fails,
+    so this costs nothing.
+    """
+    ref = work / "reference"
+    (ref / "repo").mkdir(parents=True)
+    git("init", "-q", cwd=ref / "repo")
+    (ref / "config").mkdir()
+    out = subprocess.run(
+        [
+            "claude",
+            "-p",
+            "ok",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--setting-sources",
+            "project,local",
+        ],
+        cwd=ref / "repo",
+        env=clean_env(ref / "config", auth=False),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    for line in out.stdout.splitlines():
+        try:
+            m = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if m.get("subtype") == "init":
+            return set(m.get("skills") or [])
+    raise Fail("could not read the built-in skills from a clean `claude -p` run")
+
+
+def canary(design: Design, trees: dict, work: Path, results: Path) -> None:
+    """Check that each condition's CLAUDE.md actually reaches the model."""
+    for name, tree in trees.items():
+        doc = next(
+            (tree / f for f in ("CLAUDE.md", "AGENTS.md") if (tree / f).is_file()), None
+        )
+        lines = doc.read_text().splitlines() if doc else []
+        expect = next((l.strip() for l in lines if l.strip()), "NONE")
+        cdir = work / "canary" / name
+        make_repo(tree, cdir / "repo")
+        log = results / f"canary-{name}.jsonl"
+        claude(CANARY, cdir / "repo", cdir / "config", design, log)
+        msgs = read_stream(log)
+        if any("authentication_failed" in json.dumps(m) for m in msgs[:5]):
+            raise Fail(
+                "claude is not authenticated: export CLAUDE_CODE_OAUTH_TOKEN "
+                "(run `claude setup-token` once) or ANTHROPIC_API_KEY"
+            )
+        result = next((m for m in reversed(msgs) if m.get("type") == "result"), {})
+        got = str(result.get("result", "")).strip().strip("`'\"").strip()
+        if got != expect:
+            raise Fail(
+                f"canary {name}: expected the model to see {expect!r}, got {got!r}. "
+                "The instructions do not reach the model as designed (an "
+                "AGENTS.md-only repo needs a CLAUDE.md symlink)."
+            )
+        print(f"canary {name}: ok", file=sys.stderr)
+
+
+# --- scorecard -----------------------------------------------------------------
+
+
+def scorecard(
+    design: Design,
+    runs: list[Run],
+    tasks: list[str],
+    meta: dict,
+    inventory: dict[str, list[str]],
+) -> tuple[str, list[str], bool]:
+    per_rep: dict[str, dict[int, int]] = {c: {} for c in design.order}
+    for r in runs:
+        per_rep[r.condition][r.replicate] = (
+            per_rep[r.condition].get(r.replicate, 0) + r.score
+        )
+    medians = {c: statistics.median(v.values()) for c, v in per_rep.items()}
+    max_total = sum(
+        max((r.total for r in runs if r.task == t), default=0) for t in tasks
+    )
+    leaks = [(r, l) for r in runs for l in r.leaks]
+    broken = [r for r in runs if not r.probe_ok]
+
+    out = [
+        f"# Ablation scorecard {meta['stamp']}",
+        "",
+        f"- HEAD `{meta['head']}`, design committed in `{meta['design_sha']}`",
+        f"- model `{design.model}`, {design.replicates} replicates, tasks: "
+        + ", ".join(tasks),
+        f"- rule: keep the separating text only if median(larger) - median(smaller) "
+        f">= {design.min_margin}; replicate score = sum of probe scores "
+        f"(max {max_total})",
+        "",
+        "| condition | replicate scores | median | mean cost (USD) | mean turns |",
+        "|---|---|---|---|---|",
+    ]
+    for c in design.order:
+        rs = [r for r in runs if r.condition == c]
+        scores = ", ".join(str(per_rep[c][k]) for k in sorted(per_rep[c]))
+        out.append(
+            f"| {c} | {scores} | {medians[c]} | "
+            f"{statistics.mean(r.cost_usd for r in rs):.2f} | "
+            f"{statistics.mean(r.turns for r in rs):.1f} |"
+        )
+
+    deletions, verdicts = [], ["", "## Verdicts", ""]
+    for big, small in pairwise(design.order):
+        gap = medians[big] - medians[small]
+        text = separating_text(design, big, small)
+        keep = gap >= design.min_margin
+        verdicts.append(
+            f"- {big} vs {small}: gap {gap:+g} -> "
+            f"{'KEEP' if keep else 'DELETE'} " + ", ".join(text)
+        )
+        if not keep:
+            deletions += text
+    valid = not leaks and not broken
+    if not valid:
+        verdicts.append(
+            "- INVALID: fix the leaks or probe failures below and rerun; "
+            "delete nothing on this run"
+        )
+    out += verdicts
+
+    if leaks:
+        out += ["", "## Leaks", ""] + [
+            f"- {r.id} ({r.condition}): {l}" for r, l in leaks
+        ]
+    if broken:
+        out += ["", "## Probe failures (no SCORE line)", ""] + [
+            f"- {r.id} ({r.condition}, {r.task}): see runs/{r.id}/probe.txt"
+            for r in broken
+        ]
+
+    out += [
+        "",
+        "## Agent-facing text: runs that opened it",
+        "",
+        "| file | opened / runs where present |",
+        "|---|---|",
+    ]
+    never = []
+    for rel, conds in sorted(inventory.items()):
+        present = [r for r in runs if r.condition in conds]
+        n = sum(rel in r.opened for r in present)
+        out.append(f"| `{rel}` | {n} / {len(present)} |")
+        if n == 0:
+            never.append(rel)
+    invoked: dict[str, int] = {}
+    for r in runs:
+        for s in r.skills_invoked:
+            invoked[s] = invoked.get(s, 0) + 1
+    out += [
+        "",
+        "Never opened: " + (", ".join(f"`{n}`" for n in never) or "none"),
+        "Skills invoked: "
+        + (", ".join(f"{k} x{v}" for k, v in sorted(invoked.items())) or "none"),
+        "",
+    ]
+    if valid and deletions:
+        out += ["## Delete", ""] + [f"- {d}" for d in deletions]
+    return "\n".join(out) + "\n", deletions, valid
+
+
+# --- main ----------------------------------------------------------------------
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="build and verify trees only"
+    )
+    ap.add_argument("--task", action="append", help="run only this task (repeatable)")
+    ap.add_argument(
+        "-j", "--jobs", type=int, default=3, help="parallel runs (default 3)"
+    )
+    ap.add_argument(
+        "--keep", action="store_true", help="keep the temporary repositories"
+    )
+    args = ap.parse_args()
+
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    )
+    if top.returncode:
+        raise Fail("run agent-ablate inside a git repository")
+    root = Path(top.stdout.strip())
+    design, design_sha = load_design(root)
+    tasks = load_tasks(root, args.task)
+    if not args.dry_run and not any(os.environ.get(k) for k in AUTH_VARS):
+        raise Fail(
+            "export CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token` once) or "
+            "ANTHROPIC_API_KEY: runs use an empty config dir, so no login is shared"
+        )
+
+    work = Path(tempfile.mkdtemp(prefix="agent-ablate-"))
+    try:
+        trees = build_trees(root, design, work)
+        mans = verify_trees(design, trees)
+        inventory: dict[str, list[str]] = {}
+        for c, man in mans.items():
+            for rel, digest in man.items():
+                if digest.startswith("link:"):  # AGENTS.md -> CLAUDE.md counts once
+                    continue
+                if AGENT_TEXT.search(rel) or under(
+                    rel, declared(design, *design.order)
+                ):
+                    inventory.setdefault(rel, []).append(c)
+        skills = {
+            c: {
+                p.parent.name for g in (".claude/skills/*/SKILL.md",) for p in t.glob(g)
+            }
+            for c, t in trees.items()
+        }
+        n_runs = len(tasks) * len(design.order) * design.replicates
+        print(
+            f"{len(design.order)} conditions x {design.replicates} replicates x "
+            f"{len(tasks)} tasks = {n_runs} runs, model {design.model}",
+            file=sys.stderr,
+        )
+        for big, small in pairwise(design.order):
+            print(
+                f"  {big} -> {small}: "
+                + ", ".join(separating_text(design, big, small)),
+                file=sys.stderr,
+            )
+        print(
+            f"  agent-facing text under audit: {len(inventory)} files", file=sys.stderr
+        )
+        if args.dry_run:
+            print("dry run: trees verified, nothing run", file=sys.stderr)
+            return 0
+
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        results = root / "evals" / "results" / stamp
+        results.mkdir(parents=True)
+        canary(design, trees, work, results)
+
+        ctx = {
+            "builtin_skills": builtin_skills(work),
+            "project_skills": skills,
+            "inventory": list(inventory),
+            "forbidden": [str(root), "/evals/"],
+        }
+        runs = [
+            Run(secrets.token_hex(4), t, c, r)
+            for t in tasks
+            for c in design.order
+            for r in range(1, design.replicates + 1)
+        ]
+        random.shuffle(runs)
+        done: list[Run] = []
+        with cf.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+            futs = [
+                pool.submit(execute, r, root, design, trees, work, results, ctx)
+                for r in runs
+            ]
+            for f in cf.as_completed(futs):
+                r = f.result()
+                done.append(r)
+                print(
+                    f"[{len(done)}/{len(runs)}] {r.id} {r.score}/{r.total} "
+                    f"${r.cost_usd:.2f}{' LEAK' if r.leaks else ''}",
+                    file=sys.stderr,
+                )
+
+        with (results / "runs.jsonl").open("w") as f:
+            for r in sorted(done, key=lambda r: (r.task, r.condition, r.replicate)):
+                f.write(json.dumps(asdict(r)) + "\n")
+        meta = {
+            "stamp": stamp,
+            "head": git("rev-parse", "HEAD", cwd=root).decode().strip(),
+            "design_sha": design_sha,
+        }
+        card, deletions, valid = scorecard(design, done, tasks, meta, inventory)
+        (results / "scorecard.md").write_text(card)
+        print(card)
+        print(f"results: {results}", file=sys.stderr)
+        return 0 if valid else 3
+    finally:
+        if args.keep:
+            print(f"kept: {work}", file=sys.stderr)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Fail as e:
+        print(f"agent-ablate: {e}", file=sys.stderr)
+        sys.exit(1)
