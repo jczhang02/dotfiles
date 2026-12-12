@@ -1,18 +1,18 @@
 ---
-name: agent-docs-audit
-description: Audit a repo's agent-facing text, turn enforceable rules into checks, delete the rest, and ablate what remains.
+name: unstructured-text-audit
+description: Audit a repo's unstructured agent-facing text, turn enforceable rules into checks, delete the rest, and ablate what remains.
 disable-model-invocation: true
 ---
 
-# Agent docs audit
+# Unstructured text audit
 
-Agent-facing text is every file an agent reads as instructions: `CLAUDE.md` / `AGENTS.md` and their `@` imports, skills, `.cursor/rules`, and architecture or spec docs that those files point to.
+Unstructured agent-facing text is every prose file an agent reads as instructions: `CLAUDE.md` / `AGENTS.md` and their `@` imports, skills, `.cursor/rules`, and architecture or spec docs that those files point to.
 Text has to earn its place: a check enforces a rule on every run, and prose only sometimes does.
 Classify claims with the vocabulary of the `writing-for-agents` skill (cache, no-op, sediment).
 
 ## 1. Inventory
 
-List every agent-facing file with its byte size (`wc -c`).
+List every unstructured text file with its byte size (`wc -c`).
 Split each file into claims (one bullet or one sentence each) and give every claim one class:
 
 - **restates**: code, config, `--help` or the directory layout already says it. Action: delete.
@@ -28,7 +28,7 @@ Done when the table (file, claim, class, action) covers every claim of every fil
 3. Delete every restating claim.
 4. Shrink the root file to judgment calls.
 
-Done when every enforceable row names its check, the project's checks pass, and `scripts/agent-docs-check` (or `agent-docs-check`) passes. If the repo has no such check yet, run `agent-init` to add it.
+Done when every enforceable row names its check, the project's checks pass, and the root file holds only judgment calls.
 
 ## 3. Ablate what remains
 

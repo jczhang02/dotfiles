@@ -10,7 +10,6 @@ Layout:
   evals/<task>/task.md    the prompt the agent receives
   evals/<task>/probe      executable; gets the finished repository as $1 and prints
                           "SCORE <passed>/<total>" as its last line of output
-  evals/<task>/covers     skill names and doc paths the task exercises, one per line
 
 evals/ablation.json:
   {
