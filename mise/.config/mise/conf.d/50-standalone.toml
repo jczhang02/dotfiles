@@ -3,14 +3,13 @@
 
 [tools]
 "github:Karmenzind/kd" = { version = "latest", bin = "kd" }
-rtk = "1.3.0"
 
 # ── Cua (trycua/cua monorepo; both tools share one repo, split by tag prefix) ──
 # Do not run `cua-driver update --apply`: it reinstalls into ~/.local/bin and shadows mise.
 # postinstall: `cua agents update` rewrites skills + MCP entries to the new versioned path;
 # `cua-driver skills update` refreshes ~/.cua-driver/skills. cua-driver MCP uses the mise shim.
-cua = { version = "0.31.12", version_prefix = "cua-sdk-v", asset_pattern = "cua-cli-*-linux-x64.tar.gz", postinstall = '"$MISE_TOOL_INSTALL_PATH/cua" agents update' }
-cua-driver = { version = "0.73.0", version_prefix = "cua-driver-rs-v", prerelease = true, asset_pattern = "cua-driver-rs-*-linux-x86_64-binary.tar.gz", postinstall = '"$MISE_TOOL_INSTALL_PATH/cua-driver" skills update' }
+cua = { version = "0.31.16", version_prefix = "cua-sdk-v", asset_pattern = "cua-cli-*-linux-x64.tar.gz", postinstall = '"$MISE_TOOL_INSTALL_PATH/cua" agents update' }
+cua-driver = { version = "0.73.1", version_prefix = "cua-driver-rs-v", prerelease = true, asset_pattern = "cua-driver-rs-*-linux-x86_64-binary.tar.gz", postinstall = '"$MISE_TOOL_INSTALL_PATH/cua-driver" skills update' }
 
 [tool_alias]
 cua = "github:trycua/cua"
