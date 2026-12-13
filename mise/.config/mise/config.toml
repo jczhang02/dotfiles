@@ -17,7 +17,7 @@ ty                                   = "latest"   # ty server (Python)
 # ── Formatters ───────────────────────────────────────────────────────
 "cargo:stylua"                    = "latest"
 "npm:oxfmt"                       = "latest"
-"npm:bibtex-tidy"                 = "1.15.1"
+"npm:bibtex-tidy"                 = "1.16.1"
 "pipx:xmlformatter"               = "latest"
 shfmt                              = "latest"
 # clang-format / latexindent → emerge (system)
@@ -31,7 +31,7 @@ shfmt                              = "latest"
 # codelldb remains editor-local because upstream ships VS Code extension archives.
 "npm:pake-cli" = "latest"
 "cargo:worktrunk" = "latest"
-"aqua:dolthub/dolt" = "2.7.8"
+"aqua:dolthub/dolt" = "2.8.0"
 hunk = "latest"
 claude-code = "latest"
 "http:moshi-hook" = { version = "latest", url = "https://cdn.getmoshi.app/hook/v{{version}}/moshi-hook_Linux_x86_64.tar.gz", version_list_url = "https://cdn.getmoshi.app/hook/latest/version.txt" }
@@ -41,6 +41,7 @@ antigravity-cli = "latest"
 "npm:ccusage" = "latest"
 "npm:cf" = "latest"
 cargo-binstall = "latest"
+pi = "latest"
 
 [settings]
 minimum_release_age = "0s"
