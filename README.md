@@ -137,7 +137,6 @@ systemctl --user enable --now ghostty-notify-click.service  # notification click
 
 - Copy the hand-installed font sets listed under
   [Known constraints](#known-constraints) into `~/.local/share/fonts`.
-- Install `cua-driver` with its own installer.
 - tmux installs its plugins through oh-my-tmux's TPM integration on first start.
 
 The complete configured mise toolset has been tested with mise 2026.7.5. That is
@@ -190,7 +189,7 @@ Notable package boundaries:
   change.
 - `agents` tracks the global `npx skills` lock, `rules/`, and self-authored
   skills. `skills-restore` reinstalls third-party skills from the lock, and
-  tool-installed skills (`plannotator*`, `beads`, `cua-driver`) are left to
+  tool-installed skills (`plannotator*`, `beads`) are left to
   their installers.
 - `gnome-shell` tracks the self-authored GSConnect screenshot-share extension
   and the `gsconnect-send-file` helper it calls by path, plus
@@ -288,8 +287,6 @@ Neovim submodule has its own documented local checks.
   `<activity>:<workspace>[/<area>]` without AI;
   `zsh/.config/zsh/zshrc.d/06-tmux-autoname.zsh` loads its zsh integration so
   names update on command start, finish, and `cd`.
-- `cua-driver` is the one CLI installed outside Portage and mise; its own
-  installer manages `~/.cua-driver` and the `~/.local/bin/cua-driver` link.
 - Two font sets are hand-installed in `~/.local/share/fonts` and must be copied
   to a new machine: Microsoft fonts (`microsoft_cn`, `microsoft_en`) and the
   `kami` typesetting fonts (TsangerJinKai, Source Han Serif KR) that the kami
