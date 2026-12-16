@@ -189,7 +189,9 @@ Notable package boundaries:
   change.
 - `agents` tracks the global `npx skills` lock, `rules/`, and self-authored
   skills. `skills-restore` reinstalls third-party skills from the lock, and
-  the tool-installed `beads` skill is left to its installer.
+  tool-installed skills (`plannotator*`, `diagram`, `beads`) are left to
+  their tools; `mise/.config/mise/config.toml` notes how to install
+  plannotator's.
 - `gnome-shell` tracks the self-authored GSConnect screenshot-share extension
   and the `gsconnect-send-file` helper it calls by path, plus
   `hide-wl-clipboard`, which keeps wl-copy's focus window out of the dock.

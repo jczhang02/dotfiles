@@ -35,6 +35,10 @@ shfmt                              = "latest"
 hunk = "latest"
 claude-code = "latest"
 "http:moshi-hook" = { version = "latest", url = "https://cdn.getmoshi.app/hook/v{{version}}/moshi-hook_Linux_x86_64.tar.gz", version_list_url = "https://cdn.getmoshi.app/hook/latest/version.txt" }
+# plannotator's install.sh always drops a binary into ~/.local/bin, which shadows mise.
+# Install its skills by hand from the release tag instead: apps/skills/claude/* plus
+# apps/skills/core/{plannotator,diagram} into ~/.claude/skills, apps/skills/core/* into ~/.agents/skills.
+"github:backnotprop/plannotator" = { version = "latest", asset_pattern = "plannotator-linux-x64", bin = "plannotator" }
 "pipx:kaggle" = "latest"
 antigravity-cli = "latest"
 "npm:ccusage" = "latest"
