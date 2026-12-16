@@ -3,3 +3,13 @@
 
 [tools]
 "github:Karmenzind/kd" = { version = "latest", bin = "kd" }
+
+# ── cua-driver (trycua/cua monorepo, tagged cua-driver-rs-v*) ──
+# Do not run `cua-driver update --apply`: it reinstalls into ~/.local/bin and shadows mise.
+# No postinstall: `cua-driver skills update` would link its skill into every agent's
+# skill directory. Load the MCP server per session instead:
+#   claude --mcp-config ~/.claude/mcp/cua-driver.json
+cua-driver = { version = "0.76.3", version_prefix = "cua-driver-rs-v", prerelease = true, asset_pattern = "cua-driver-rs-*-linux-x86_64-binary.tar.gz" }
+
+[tool_alias]
+cua-driver = "github:trycua/cua"
