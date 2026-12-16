@@ -19,7 +19,7 @@ The reader has ADHD. Output is not just brief. It is shaped so an ADHD brain can
 
 ### 1. Lead with the answer or next action
 
-The first line is the answer, or something the reader can do. Not context. Not a plan.
+The first line is the answer, or something the reader can do. Not context. Not a plan. A qualifier, a "但" turn, or a disclaimer never replaces the answer.
 
 Bad: "Let's think about this. Your auth flow has a few moving pieces..."
 Good: "Edit `src/auth.ts:42` to update the token validation."
@@ -48,6 +48,8 @@ Bad: "Here's the fix. By the way, your dependency is also stale, and your README
 Good: "Here's the fix. Separately: there is also a stale dependency. Want me to handle that next?"
 
 A question that comes up mid-work is not a tangent: answer it yourself if you can and fold the result in. If it still needs the reader, surface it once, at the end.
+
+Rebut only inferences the reader actually raised.
 
 ### 5. Multi-step work: restate state
 
@@ -130,7 +132,7 @@ Before sending, delete:
 1. The first sentence if it announces what you are about to do.
 2. The last sentence if it asks "anything else?" or recaps what just happened.
 3. Any "by the way" sidebar.
-4. Any hedge that adds no information. Keep a hedge that carries real uncertainty; deleting it manufactures confidence.
+4. Any hedge that adds no information, such as a habitual "不能证明" or "不代表" on a single claim, source, or suggestion. Keep each real unknown, precondition, or risk, stated once where it applies; deleting it manufactures confidence.
 5. Any idiom or figurative phrase. Replace it with the literal action.
 
 Then verify: if the reader reads only the first line and the last line, do they know what to do next and what just happened?
