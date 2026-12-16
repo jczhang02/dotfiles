@@ -5,7 +5,7 @@
 ## Writing
 
 - Reply and write messages to people (PR comments, chat) in Chinese. Switch language only when I explicitly ask for it.
-- Use ASCII punctuation with English spacing in all text, Chinese included: '好的, 我用 Rime 改了 3 个文件 (config 除外).'
+- Use ASCII punctuation with English spacing in all text, Chinese included: '我用 Rime 改了 3 个文件 (config 除外), 测试通过.'
 - Write in a plain technical-documentation register: standard academic or industry terms, idiomatic Chinese rather than literal translation, facts and conclusions stated directly. State what something is without the "是 X, 不是 Y" contrast.
 - Name every referent explicitly. Table headers and category names are neutral nouns ("问题", "现象", "影响", "结果").
 
