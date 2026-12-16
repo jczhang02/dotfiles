@@ -4,8 +4,14 @@
 # Conventional Commits check in ~/.config/git/hooks always runs for agents.
 cmd=$(jq -r '.tool_input.command // empty')
 grep -q 'git' <<<"$cmd" || exit 0
-# Quoted text (a commit message) may mention the flags; look only outside it.
-cmd=$(sed -E "s/\"[^\"]*\"//g; s/'[^']*'//g" <<<"$cmd")
+# A commit message (heredoc body or quoted text) may mention the flags; look
+# only outside it. Perl reads the whole command because a message spans lines.
+# Heredoc bodies go first: an apostrophe in one would pair with a later quote.
+cmd=$(perl -0777 -pe '
+  s/((?<!<)<<(?!<)-?[ \t]*([\x27"]?)(\w+)\2[^\n]*)\n.*?\n[ \t]*\3[ \t]*(?=\n|\z)/$1/gs;
+  s/"[^"]*"//g;
+  s/\x27[^\x27]*\x27//g;
+' <<<"$cmd")
 
 reason=''
 if grep -Eq -- '--no-verify\b' <<<"$cmd"; then
